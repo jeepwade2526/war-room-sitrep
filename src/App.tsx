@@ -49,6 +49,7 @@ const newsSources = [
 
 function NewsTicker() {
   const [headlines, setHeadlines] = useState<string[]>(['Loading breaking news…']);
+  const [lastRefresh, setLastRefresh] = useState<Date | null>(null);
 
   useEffect(() => {
     const fetchNews = async () => {
@@ -66,6 +67,7 @@ function NewsTicker() {
           'Live OSINT feeds active · ADS-B & AIS monitoring · GPS jamming tracked',
         ]);
       }
+      setLastRefresh(new Date());
     };
     fetchNews();
     const interval = setInterval(fetchNews, 5 * 60 * 1000);
@@ -73,12 +75,83 @@ function NewsTicker() {
   }, []);
 
   return (
-    <div style={{ overflow: 'hidden', whiteSpace: 'nowrap', background: '#111827', padding: '8px 0', borderRadius: 8, height: '100%', display: 'flex', alignItems: 'center' }}>
+    <div style={{ overflow: 'hidden', whiteSpace: 'nowrap', background: '#111827', padding: '8px 0', borderRadius: 8, height: '100%', display: 'flex', alignItems: 'center', position: 'relative' }}>
       <div style={{ display: 'inline-block', animation: 'ticker 40s linear infinite', fontSize: 14 }}>
         <strong style={{ color: '#ef4444', marginRight: 16 }}>BREAKING · </strong>
         {headlines.map((h, i) => (
           <span key={i} style={{ marginRight: 32 }}>{h} · </span>
         ))}
+      </div>
+      {lastRefresh && (
+        <span style={{ position: 'absolute', right: 12, fontSize: 11, color: '#8b949e', background: '#111827', padding: '2px 6px' }}>
+          Updated {lastRefresh.toLocaleTimeString()}
+        </span>
+      )}
+    </div>
+  );
+}
+
+function OsintFeed() {
+  const [selected, setSelected] = useState(topOsint[0].handle);
+  const [key, setKey] = useState(0);
+  const [lastRefresh, setLastRefresh] = useState<Date | null>(null);
+
+  useEffect(() => {
+    if (!(window as any).twttr) {
+      const script = document.createElement('script');
+      script.src = 'https://platform.twitter.com/widgets.js';
+      script.async = true;
+      document.body.appendChild(script);
+    }
+  }, []);
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if ((window as any).twttr?.widgets) {
+        (window as any).twttr.widgets.load();
+      }
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [selected, key]);
+
+  const refresh = () => {
+    setKey(k => k + 1);
+    setLastRefresh(new Date());
+  };
+
+  const handle = selected.replace('@', '');
+
+  return (
+    <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
+      <div style={{ display: 'flex', gap: 8, marginBottom: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        <select
+          value={selected}
+          onChange={e => { setSelected(e.target.value); setLastRefresh(new Date()); }}
+          style={{ background: '#0d1117', color: 'white', border: '1px solid #30363d', borderRadius: 4, padding: '4px 8px', fontSize: 13 }}
+        >
+          {topOsint.map(a => (
+            <option key={a.handle} value={a.handle}>{a.name}</option>
+          ))}
+        </select>
+        <button onClick={refresh} style={{ background: '#1f6feb', color: 'white', border: 'none', padding: '4px 10px', borderRadius: 4, fontSize: 12 }}>
+          Refresh
+        </button>
+        {lastRefresh && (
+          <span style={{ fontSize: 11, color: '#8b949e' }}>
+            Last refreshed: {lastRefresh.toLocaleTimeString()}
+          </span>
+        )}
+      </div>
+      <div key={key} style={{ flex: 1, overflow: 'auto', minHeight: 200 }}>
+        <a
+          className="twitter-timeline"
+          data-theme="dark"
+          data-height="400"
+          data-chrome="nofooter noborders"
+          href={`https://x.com/${handle}`}
+        >
+          Tweets by {handle}
+        </a>
       </div>
     </div>
   );
@@ -87,7 +160,7 @@ function NewsTicker() {
 function Tile({ id, title, children, onRemove }: { id: string; title: string; children: React.ReactNode; onRemove: (id: string) => void }) {
   return (
     <div style={{ background: '#161b22', border: '1px solid #30363d', borderRadius: 8, height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-      <div style={{ background: '#0d1117', padding: '6px 10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'move', fontSize: 13, fontWeight: 600 }}>
+      <div className="drag-handle" style={{ background: '#0d1117', padding: '6px 10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'move', fontSize: 13, fontWeight: 600 }}>
         <span>{title}</span>
         <button onClick={() => onRemove(id)} style={{ background: 'none', border: 'none', color: '#8b949e', cursor: 'pointer', fontSize: 16 }}>×</button>
       </div>
@@ -221,20 +294,8 @@ export default function App() {
       ),
     },
     osint: {
-      title: 'Top OSINT Accounts',
-      content: (
-        <div style={{ fontSize: 13 }}>
-          {topOsint.map(a => (
-            <div key={a.handle} style={{ marginBottom: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span>
-                <strong>{a.name}</strong> <span style={{ color: '#8b949e' }}>{a.handle}</span>
-              </span>
-              <a href={`https://x.com/${a.handle.slice(1)}`} target="_blank" rel="noreferrer" style={{ color: '#58a6ff', textDecoration: 'none' }}>Open</a>
-            </div>
-          ))}
-          <div style={{ marginTop: 12, fontSize: 12, color: '#8b949e' }}>Click to open live X feed. Pin favorites in your browser.</div>
-        </div>
-      ),
+      title: 'Live OSINT X Feed',
+      content: <OsintFeed />,
     },
     ai: {
       title: 'AI Regional TLDR (Grok)',
@@ -277,7 +338,7 @@ export default function App() {
     <div style={{ fontFamily: 'system-ui', background: '#0a0e17', color: '#e6edf3', minHeight: '100vh', padding: 12 }}>
       <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
         <h1 style={{ margin: 0, fontSize: '1.6rem' }}>SITREP · War Room</h1>
-        <div style={{ fontSize: 13, opacity: 0.7 }}>Drag · Resize · Customize</div>
+        <div style={{ fontSize: 13, opacity: 0.7 }}>Drag header · Resize · Customize</div>
       </header>
 
       <div style={{ marginBottom: 12, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -310,6 +371,7 @@ export default function App() {
         onLayoutChange={onLayoutChange}
         isDraggable
         isResizable
+        draggableHandle=".drag-handle"
         compactType="vertical"
         margin={[8, 8]}
       >
