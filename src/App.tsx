@@ -17,11 +17,38 @@ const topOsint = [
 ];
 
 export default function App() {
+  const [authenticated, setAuthenticated] = useState(false);
+  const [password, setPassword] = useState('');
   const [activeTab, setActiveTab] = useState('overview');
   const [camUrl, setCamUrl] = useState('');
   const [activeCam, setActiveCam] = useState('');
   const [prompt, setPrompt] = useState('');
   const [aiResponse, setAiResponse] = useState('');
+
+  if (!authenticated) {
+    return (
+      <div style={{ fontFamily: 'system-ui', background: '#0a0e17', color: '#e6edf3', minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <div style={{ background: '#161b22', padding: '32px', borderRadius: '12px', textAlign: 'center', maxWidth: '360px' }}>
+          <h1 style={{ marginTop: 0 }}>SITREP · War Room</h1>
+          <p>Password required</p>
+          <input
+            type="password"
+            value={password}
+            onChange={e => setPassword(e.target.value)}
+            onKeyDown={e => e.key === 'Enter' && password === 'Yard2888' && setAuthenticated(true)}
+            placeholder="Enter password"
+            style={{ width: '100%', padding: '10px', background: '#0d1117', color: 'white', border: '1px solid #30363d', borderRadius: '6px', marginBottom: '12px' }}
+          />
+          <button
+            onClick={() => password === 'Yard2888' && setAuthenticated(true)}
+            style={{ background: '#238636', color: 'white', border: 'none', padding: '10px 20px', borderRadius: '6px', width: '100%' }}
+          >
+            Enter
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   const loadCam = () => {
     if (camUrl.trim()) setActiveCam(camUrl.trim());
