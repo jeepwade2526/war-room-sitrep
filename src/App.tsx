@@ -80,12 +80,6 @@ function NewsTicker() {
           <span key={i} style={{ marginRight: 32 }}>{h} · </span>
         ))}
       </div>
-      <style>{
-        @keyframes ticker {
-          0% { transform: translateX(0); }
-          100% { transform: translateX(-50%); }
-        }
-      `}</style>
     </div>
   );
 }
