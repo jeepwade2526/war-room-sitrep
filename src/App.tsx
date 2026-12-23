@@ -95,24 +95,32 @@ function OsintFeed() {
   const [selected, setSelected] = useState(topOsint[0].handle);
   const [key, setKey] = useState(0);
   const [lastRefresh, setLastRefresh] = useState<Date | null>(null);
+  const [loaded, setLoaded] = useState(false);
 
   useEffect(() => {
-    if (!(window as any).twttr) {
+    const loadScript = () => {
+      if ((window as any).twttr) {
+        setLoaded(true);
+        return;
+      }
       const script = document.createElement('script');
       script.src = 'https://platform.twitter.com/widgets.js';
       script.async = true;
+      script.onload = () => setLoaded(true);
       document.body.appendChild(script);
-    }
+    };
+    loadScript();
   }, []);
 
   useEffect(() => {
+    if (!loaded) return;
     const timer = setTimeout(() => {
       if ((window as any).twttr?.widgets) {
         (window as any).twttr.widgets.load();
       }
-    }, 400);
+    }, 200);
     return () => clearTimeout(timer);
-  }, [selected, key]);
+  }, [selected, key, loaded]);
 
   const refresh = () => {
     setKey(k => k + 1);
@@ -136,25 +144,50 @@ function OsintFeed() {
         <button onClick={refresh} style={{ background: '#1f6feb', color: 'white', border: 'none', padding: '4px 10px', borderRadius: 4, fontSize: 12 }}>
           Refresh
         </button>
+        <a href={`https://x.com/${handle}`} target="_blank" rel="noreferrer" style={{ fontSize: 12, color: '#58a6ff' }}>Open on X</a>
         {lastRefresh && (
           <span style={{ fontSize: 11, color: '#8b949e' }}>
             Last refreshed: {lastRefresh.toLocaleTimeString()}
           </span>
         )}
       </div>
-      <div key={key} style={{ flex: 1, overflow: 'auto', minHeight: 200 }}>
-        <a
-          className="twitter-timeline"
-          data-theme="dark"
-          data-height="400"
-          data-chrome="nofooter noborders"
-          href={`https://x.com/${handle}`}
-        >
-          Tweets by {handle}
-        </a>
+      <div key={key} style={{ flex: 1, overflow: 'auto', minHeight: 200, background: '#0d1117', borderRadius: 4 }}>
+        {loaded ? (
+          <a
+            className="twitter-timeline"
+            data-theme="dark"
+            data-height="400"
+            data-chrome="nofooter noborders"
+            href={`https://x.com/${handle}`}
+          >
+            Loading @{handle}…
+          </a>
+        ) : (
+          <div style={{ padding: 20, color: '#8b949e', fontSize: 13 }}>Loading X widget…</div>
+        )}
       </div>
     </div>
   );
+}
+
+function toEmbedUrl(raw: string): string {
+  const u = raw.trim();
+  if (!u) return '';
+  try {
+    const url = new URL(u.startsWith('http') ? u : 'https://' + u);
+    const host = url.hostname.replace('www.', '');
+    if (host.includes('youtube.com') || host.includes('youtu.be')) {
+      let id = '';
+      if (host === 'youtu.be') id = url.pathname.slice(1);
+      else if (url.pathname.startsWith('/live/')) id = url.pathname.split('/')[2];
+      else if (url.pathname.startsWith('/embed/')) id = url.pathname.split('/')[2];
+      else id = url.searchParams.get('v') || '';
+      if (id) return `https://www.youtube.com/embed/${id}?autoplay=1&mute=1`;
+    }
+    return u;
+  } catch {
+    return u;
+  }
 }
 
 function Tile({ id, title, children, onRemove }: { id: string; title: string; children: React.ReactNode; onRemove: (id: string) => void }) {
@@ -162,7 +195,11 @@ function Tile({ id, title, children, onRemove }: { id: string; title: string; ch
     <div style={{ background: '#161b22', border: '1px solid #30363d', borderRadius: 8, height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
       <div className="drag-handle" style={{ background: '#0d1117', padding: '6px 10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'move', fontSize: 13, fontWeight: 600 }}>
         <span>{title}</span>
-        <button onClick={() => onRemove(id)} style={{ background: 'none', border: 'none', color: '#8b949e', cursor: 'pointer', fontSize: 16 }}>×</button>
+        <button
+          onMouseDown={e => e.stopPropagation()}
+          onClick={e => { e.stopPropagation(); onRemove(id); }}
+          style={{ background: 'none', border: 'none', color: '#8b949e', cursor: 'pointer', fontSize: 16 }}
+        >×</button>
       </div>
       <div style={{ flex: 1, padding: 8, overflow: 'auto' }}>{children}</div>
     </div>
@@ -175,7 +212,7 @@ export default function App() {
   const [layouts, setLayouts] = useState(defaultLayouts);
   const [tiles, setTiles] = useState(['ticker', 'adsb', 'ships', 'jamming', 'cameras', 'osint', 'ai', 'map']);
   const [camUrl, setCamUrl] = useState('');
-  const [activeCam, setActiveCam] = useState('');
+  const [cameras, setCameras] = useState<{id: string; url: string}[]>([]);
   const [prompt, setPrompt] = useState('');
   const [aiResponse, setAiResponse] = useState('');
 
@@ -273,22 +310,52 @@ export default function App() {
     cameras: {
       title: 'Live Cameras',
       content: (
-        <div>
+        <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
           <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
             <input
               value={camUrl}
               onChange={e => setCamUrl(e.target.value)}
-              placeholder="Paste YouTube embed, HLS, or live stream URL"
-              style={{ flex: 1, padding: 6, background: '#0d1117', color: 'white', border: '1px solid #30363d', borderRadius: 4 }}
+              placeholder="Paste YouTube, HLS, or live stream URL"
+              style={{ flex: 1, padding: 6, background: '#0d1117', color: 'white', border: '1px solid #30363d', borderRadius: 4, fontSize: 13 }}
             />
-            <button onClick={() => camUrl.trim() && setActiveCam(camUrl.trim())} style={{ background: '#1f6feb', color: 'white', border: 'none', padding: '6px 12px', borderRadius: 4 }}>
-              Load
+            <button
+              onClick={() => {
+                if (!camUrl.trim()) return;
+                const embed = toEmbedUrl(camUrl);
+                setCameras(prev => [...prev, { id: Date.now().toString(), url: embed }]);
+                setCamUrl('');
+              }}
+              style={{ background: '#1f6feb', color: 'white', border: 'none', padding: '6px 12px', borderRadius: 4 }}
+            >
+              Add
             </button>
           </div>
-          {activeCam ? (
-            <iframe src={activeCam} style={{ width: '100%', height: 280, border: 'none', borderRadius: 4 }} title="Camera" allow="autoplay; fullscreen" />
+          {cameras.length === 0 ? (
+            <div style={{ color: '#8b949e', fontSize: 13 }}>Add up to 4 streams. YouTube watch/live links are auto-converted to embeds.</div>
           ) : (
-            <div style={{ color: '#8b949e', fontSize: 13 }}>Paste a live stream URL and click Load. Supports YouTube embeds, HLS, etc.</div>
+            <div style={{
+              flex: 1,
+              display: 'grid',
+              gridTemplateColumns: cameras.length === 1 ? '1fr' : '1fr 1fr',
+              gap: 6,
+              minHeight: 0,
+            }}>
+              {cameras.map(c => (
+                <div key={c.id} style={{ position: 'relative', background: '#0d1117', borderRadius: 4, overflow: 'hidden', minHeight: 140 }}>
+                  <button
+                    onClick={() => setCameras(prev => prev.filter(x => x.id !== c.id))}
+                    style={{ position: 'absolute', top: 4, right: 4, zIndex: 2, background: 'rgba(0,0,0,0.6)', color: 'white', border: 'none', borderRadius: 4, width: 22, height: 22, cursor: 'pointer' }}
+                  >×</button>
+                  <iframe
+                    src={c.url}
+                    style={{ width: '100%', height: '100%', border: 'none', minHeight: 140 }}
+                    title="Camera"
+                    allow="autoplay; fullscreen; picture-in-picture"
+                    allowFullScreen
+                  />
+                </div>
+              ))}
+            </div>
           )}
         </div>
       ),
