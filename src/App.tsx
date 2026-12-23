@@ -1,4 +1,7 @@
-import { useState } from 'react';
+import { useState, useEffect, useCallback } from 'react';
+import { Responsive, WidthProvider } from 'react-grid-layout';
+import 'react-grid-layout/css/styles.css';
+import 'react-resizable/css/styles.css';
 import { MapContainer, TileLayer, Marker, Popup } from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
@@ -10,25 +13,142 @@ L.Icon.Default.mergeOptions({
   shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
 });
 
+const ResponsiveGridLayout = WidthProvider(Responsive);
+
 const topOsint = [
-  '@sentdefender', '@Osinttechnical', '@IntelCrab', '@OsintDefender',
-  '@TheIntelFrog', '@Conflicts', '@CalibreObscura', '@Nrg8000',
-  '@ELINTNews', '@AuroraIntel'
+  { handle: '@sentdefender', name: 'Sentdefender' },
+  { handle: '@Osinttechnical', name: 'OSINTtechnical' },
+  { handle: '@IntelCrab', name: 'Intel Crab' },
+  { handle: '@OsintDefender', name: 'OSINT Defender' },
+  { handle: '@TheIntelFrog', name: 'Intel Frog' },
+  { handle: '@Conflicts', name: 'Conflicts' },
+  { handle: '@CalibreObscura', name: 'Calibre Obscura' },
+  { handle: '@Nrg8000', name: 'NRG' },
+  { handle: '@ELINTNews', name: 'ELINT News' },
+  { handle: '@AuroraIntel', name: 'Aurora Intel' },
 ];
+
+const defaultLayouts = {
+  lg: [
+    { i: 'ticker', x: 0, y: 0, w: 12, h: 2 },
+    { i: 'adsb', x: 0, y: 2, w: 6, h: 6 },
+    { i: 'ships', x: 6, y: 2, w: 6, h: 6 },
+    { i: 'jamming', x: 0, y: 8, w: 6, h: 6 },
+    { i: 'cameras', x: 6, y: 8, w: 6, h: 6 },
+    { i: 'osint', x: 0, y: 14, w: 4, h: 6 },
+    { i: 'ai', x: 4, y: 14, w: 4, h: 6 },
+    { i: 'map', x: 8, y: 14, w: 4, h: 6 },
+  ],
+};
+
+const newsSources = [
+  { name: 'BBC World', url: 'http://feeds.bbci.co.uk/news/world/rss.xml' },
+  { name: 'Reuters World', url: 'https://www.reutersagency.com/feed/?taxonomy=best-sectors&post_type=best' },
+  { name: 'Al Jazeera', url: 'https://www.aljazeera.com/xml/rss/all.xml' },
+];
+
+function NewsTicker() {
+  const [headlines, setHeadlines] = useState<string[]>(['Loading breaking news…']);
+
+  useEffect(() => {
+    const fetchNews = async () => {
+      try {
+        const proxy = 'https://api.rss2json.com/v1/api.json?rss_url=';
+        const res = await fetch(proxy + encodeURIComponent(newsSources[0].url));
+        const data = await res.json();
+        if (data.items) {
+          const titles = data.items.slice(0, 12).map((item: any) => item.title);
+          setHeadlines(titles.length ? titles : ['No headlines available']);
+        }
+      } catch {
+        setHeadlines([
+          'Ukraine conflict updates · Middle East tensions · Global military movements',
+          'Live OSINT feeds active · ADS-B & AIS monitoring · GPS jamming tracked',
+        ]);
+      }
+    };
+    fetchNews();
+    const interval = setInterval(fetchNews, 5 * 60 * 1000);
+    return () => clearInterval(interval);
+  }, []);
+
+  return (
+    <div style={{ overflow: 'hidden', whiteSpace: 'nowrap', background: '#111827', padding: '8px 0', borderRadius: 8, height: '100%', display: 'flex', alignItems: 'center' }}>
+      <div style={{ display: 'inline-block', animation: 'ticker 40s linear infinite', fontSize: 14 }}>
+        <strong style={{ color: '#ef4444', marginRight: 16 }}>BREAKING · </strong>
+        {headlines.map((h, i) => (
+          <span key={i} style={{ marginRight: 32 }}>{h} · </span>
+        ))}
+      </div>
+      <style>{
+        @keyframes ticker {
+          0% { transform: translateX(0); }
+          100% { transform: translateX(-50%); }
+        }
+      `}</style>
+    </div>
+  );
+}
+
+function Tile({ id, title, children, onRemove }: { id: string; title: string; children: React.ReactNode; onRemove: (id: string) => void }) {
+  return (
+    <div style={{ background: '#161b22', border: '1px solid #30363d', borderRadius: 8, height: '100%', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+      <div style={{ background: '#0d1117', padding: '6px 10px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'move', fontSize: 13, fontWeight: 600 }}>
+        <span>{title}</span>
+        <button onClick={() => onRemove(id)} style={{ background: 'none', border: 'none', color: '#8b949e', cursor: 'pointer', fontSize: 16 }}>×</button>
+      </div>
+      <div style={{ flex: 1, padding: 8, overflow: 'auto' }}>{children}</div>
+    </div>
+  );
+}
 
 export default function App() {
   const [authenticated, setAuthenticated] = useState(false);
   const [password, setPassword] = useState('');
-  const [activeTab, setActiveTab] = useState('overview');
+  const [layouts, setLayouts] = useState(defaultLayouts);
+  const [tiles, setTiles] = useState(['ticker', 'adsb', 'ships', 'jamming', 'cameras', 'osint', 'ai', 'map']);
   const [camUrl, setCamUrl] = useState('');
   const [activeCam, setActiveCam] = useState('');
   const [prompt, setPrompt] = useState('');
   const [aiResponse, setAiResponse] = useState('');
 
+  useEffect(() => {
+    const saved = localStorage.getItem('warroom-layouts');
+    if (saved) {
+      try { setLayouts(JSON.parse(saved)); } catch {}
+    }
+    const savedTiles = localStorage.getItem('warroom-tiles');
+    if (savedTiles) {
+      try { setTiles(JSON.parse(savedTiles)); } catch {}
+    }
+  }, []);
+
+  const onLayoutChange = useCallback((_: any, allLayouts: any) => {
+    setLayouts(allLayouts);
+    localStorage.setItem('warroom-layouts', JSON.stringify(allLayouts));
+  }, []);
+
+  const removeTile = (id: string) => {
+    setTiles(prev => {
+      const next = prev.filter(t => t !== id);
+      localStorage.setItem('warroom-tiles', JSON.stringify(next));
+      return next;
+    });
+  };
+
+  const addTile = (id: string) => {
+    if (tiles.includes(id)) return;
+    setTiles(prev => {
+      const next = [...prev, id];
+      localStorage.setItem('warroom-tiles', JSON.stringify(next));
+      return next;
+    });
+  };
+
   if (!authenticated) {
     return (
       <div style={{ fontFamily: 'system-ui', background: '#0a0e17', color: '#e6edf3', minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <div style={{ background: '#161b22', padding: '32px', borderRadius: '12px', textAlign: 'center', maxWidth: '360px' }}>
+        <div style={{ background: '#161b22', padding: 32, borderRadius: 12, textAlign: 'center', maxWidth: 360 }}>
           <h1 style={{ marginTop: 0 }}>SITREP · War Room</h1>
           <p>Password required</p>
           <input
@@ -37,11 +157,11 @@ export default function App() {
             onChange={e => setPassword(e.target.value)}
             onKeyDown={e => e.key === 'Enter' && password === 'Yard2888' && setAuthenticated(true)}
             placeholder="Enter password"
-            style={{ width: '100%', padding: '10px', background: '#0d1117', color: 'white', border: '1px solid #30363d', borderRadius: '6px', marginBottom: '12px' }}
+            style={{ width: '100%', padding: 10, background: '#0d1117', color: 'white', border: '1px solid #30363d', borderRadius: 6, marginBottom: 12 }}
           />
           <button
             onClick={() => password === 'Yard2888' && setAuthenticated(true)}
-            style={{ background: '#238636', color: 'white', border: 'none', padding: '10px 20px', borderRadius: '6px', width: '100%' }}
+            style={{ background: '#238636', color: 'white', border: 'none', padding: '10px 20px', borderRadius: 6, width: '100%' }}
           >
             Enter
           </button>
@@ -50,123 +170,163 @@ export default function App() {
     );
   }
 
-  const loadCam = () => {
-    if (camUrl.trim()) setActiveCam(camUrl.trim());
-  };
-
-  const handleAsk = () => {
-    setAiResponse(`Grok-style TLDR (paste this into Grok for live analysis):\n\n${prompt || 'What is the current military, political, and government situation in the selected region?'}\n\nMilitary: ...\nPolitics: ...\nGovernment: ...`);
-  };
-
-  return (
-    <div style={{ fontFamily: 'system-ui', background: '#0a0e17', color: '#e6edf3', minHeight: '100vh', padding: '16px' }}>
-      <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-        <h1 style={{ margin: 0, fontSize: '1.8rem' }}>SITREP · War Room</h1>
-        <div style={{ fontSize: '0.85rem', opacity: 0.7 }}>Live Sources</div>
-      </header>
-
-      <div style={{ background: '#161b22', padding: '8px 12px', borderRadius: '6px', marginBottom: '12px', fontSize: '0.9rem' }}>
-        <strong>LIVE TICKER:</strong> Monitoring ADS-B Exchange · MarineTraffic · GPSJam · Top OSINT accounts
-      </div>
-
-      <nav style={{ display: 'flex', gap: '6px', marginBottom: '16px', flexWrap: 'wrap' }}>
-        {['overview', 'cameras', 'ships', 'adsb', 'jamming', 'ai', 'osint'].map(tab => (
-          <button key={tab} onClick={() => setActiveTab(tab)} style={{
-            background: activeTab === tab ? '#1f6feb' : '#161b22', color: 'white', border: 'none',
-            padding: '6px 12px', borderRadius: '6px', cursor: 'pointer', fontSize: '0.85rem'
-          }}>{tab.toUpperCase()}</button>
-        ))}
-      </nav>
-
-      {activeTab === 'overview' && (
+  const tileContent: Record<string, { title: string; content: React.ReactNode }> = {
+    ticker: { title: 'Live Breaking News Ticker', content: <NewsTicker /> },
+    adsb: {
+      title: 'ADS-B Exchange (Military Filter)',
+      content: (
+        <iframe
+          src="https://globe.adsbexchange.com/"
+          style={{ width: '100%', height: '100%', border: 'none', minHeight: 300 }}
+          title="ADS-B"
+          allow="fullscreen"
+        />
+      ),
+    },
+    ships: {
+      title: 'MarineTraffic (AIS / Ships)',
+      content: (
+        <iframe
+          src="https://www.marinetraffic.com/"
+          style={{ width: '100%', height: '100%', border: 'none', minHeight: 300 }}
+          title="Ships"
+        />
+      ),
+    },
+    jamming: {
+      title: 'GPS Jamming Map',
+      content: (
+        <iframe
+          src="https://gpsjam.org/"
+          style={{ width: '100%', height: '100%', border: 'none', minHeight: 300 }}
+          title="GPS Jam"
+        />
+      ),
+    },
+    cameras: {
+      title: 'Live Cameras',
+      content: (
         <div>
-          <h2>Overview</h2>
-          <p>Use the tabs for live ADS-B Exchange, MarineTraffic, GPSJam, custom cameras, AI TLDR, and OSINT.</p>
-          <MapContainer center={[30, 20]} zoom={2} style={{ height: '400px', borderRadius: '8px' }}>
-            <TileLayer url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png" />
-            <Marker position={[38.9, -77]}><Popup>DC</Popup></Marker>
-            <Marker position={[51.5, -0.1]}><Popup>London</Popup></Marker>
-            <Marker position={[50.45, 30.52]}><Popup>Kyiv</Popup></Marker>
-          </MapContainer>
-        </div>
-      )}
-
-      {activeTab === 'cameras' && (
-        <div>
-          <h2>Live Cameras</h2>
-          <div style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>
+          <div style={{ display: 'flex', gap: 8, marginBottom: 8 }}>
             <input
               value={camUrl}
               onChange={e => setCamUrl(e.target.value)}
-              placeholder="Paste YouTube embed URL, HLS, or live stream link"
-              style={{ flex: 1, background: '#0d1117', color: 'white', border: '1px solid #30363d', borderRadius: '6px', padding: '8px' }}
+              placeholder="Paste YouTube embed, HLS, or live stream URL"
+              style={{ flex: 1, padding: 6, background: '#0d1117', color: 'white', border: '1px solid #30363d', borderRadius: 4 }}
             />
-            <button onClick={loadCam} style={{ background: '#238636', color: 'white', border: 'none', padding: '8px 16px', borderRadius: '6px' }}>Load</button>
+            <button onClick={() => camUrl.trim() && setActiveCam(camUrl.trim())} style={{ background: '#1f6feb', color: 'white', border: 'none', padding: '6px 12px', borderRadius: 4 }}>
+              Load
+            </button>
           </div>
           {activeCam ? (
-            activeCam.includes('youtube.com/embed') || activeCam.includes('youtu.be') ? (
-              <iframe src={activeCam.includes('embed') ? activeCam : activeCam.replace('watch?v=', 'embed/').replace('youtu.be/', 'youtube.com/embed/')} width="100%" height="480" style={{ border: 'none', borderRadius: '8px' }} allowFullScreen />
-            ) : (
-              <iframe src={activeCam} width="100%" height="480" style={{ border: 'none', borderRadius: '8px' }} />
-            )
+            <iframe src={activeCam} style={{ width: '100%', height: 280, border: 'none', borderRadius: 4 }} title="Camera" allow="autoplay; fullscreen" />
           ) : (
-            <div style={{ background: '#161b22', height: '480px', borderRadius: '8px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              Paste a stream URL and hit Load
-            </div>
+            <div style={{ color: '#8b949e', fontSize: 13 }}>Paste a live stream URL and click Load. Supports YouTube embeds, HLS, etc.</div>
           )}
         </div>
-      )}
-
-      {activeTab === 'ships' && (
-        <div>
-          <h2>Ship Tracking — MarineTraffic</h2>
-          <iframe src="https://www.marinetraffic.com/" width="100%" height="600" style={{ border: 'none', borderRadius: '8px' }} title="MarineTraffic" />
-          <p style={{ fontSize: '0.85rem', opacity: 0.7, marginTop: '8px' }}>Full MarineTraffic site embedded. Use their filters for Red Sea, Hormuz, Black Sea, Taiwan Strait.</p>
+      ),
+    },
+    osint: {
+      title: 'Top OSINT Accounts',
+      content: (
+        <div style={{ fontSize: 13 }}>
+          {topOsint.map(a => (
+            <div key={a.handle} style={{ marginBottom: 8, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+              <span>
+                <strong>{a.name}</strong> <span style={{ color: '#8b949e' }}>{a.handle}</span>
+              </span>
+              <a href={`https://x.com/${a.handle.slice(1)}`} target="_blank" rel="noreferrer" style={{ color: '#58a6ff', textDecoration: 'none' }}>Open</a>
+            </div>
+          ))}
+          <div style={{ marginTop: 12, fontSize: 12, color: '#8b949e' }}>Click to open live X feed. Pin favorites in your browser.</div>
         </div>
-      )}
-
-      {activeTab === 'adsb' && (
+      ),
+    },
+    ai: {
+      title: 'AI Regional TLDR (Grok)',
+      content: (
         <div>
-          <h2>ADS-B — ADS-B Exchange Globe</h2>
-          <iframe src="https://globe.adsbexchange.com/" width="100%" height="600" style={{ border: 'none', borderRadius: '8px' }} title="ADS-B Exchange" />
-          <p style={{ fontSize: '0.85rem', opacity: 0.7, marginTop: '8px' }}>Full ADS-B Exchange globe. Filter for military as needed on the site.</p>
-        </div>
-      )}
-
-      {activeTab === 'jamming' && (
-        <div>
-          <h2>GPS Jamming — gpsjam.org</h2>
-          <iframe src="https://gpsjam.org/" width="100%" height="600" style={{ border: 'none', borderRadius: '8px' }} title="GPSJam" />
-          <p style={{ fontSize: '0.85rem', opacity: 0.7, marginTop: '8px' }}>Live GPS jamming map from gpsjam.org.</p>
-        </div>
-      )}
-
-      {activeTab === 'ai' && (
-        <div>
-          <h2>AI Regional TLDR (Grok)</h2>
           <textarea
             value={prompt}
             onChange={e => setPrompt(e.target.value)}
-            placeholder="Ask Grok: What's the current military, political, and government situation in Ukraine / Taiwan Strait / Hormuz?"
-            style={{ width: '100%', height: '100px', background: '#0d1117', color: 'white', border: '1px solid #30363d', borderRadius: '6px', padding: '8px' }}
+            placeholder="Ask about military, politics, or government situation in a region…"
+            style={{ width: '100%', height: 80, background: '#0d1117', color: 'white', border: '1px solid #30363d', borderRadius: 4, padding: 6, marginBottom: 8 }}
           />
-          <button onClick={handleAsk} style={{ marginTop: '8px', background: '#238636', color: 'white', border: 'none', padding: '8px 16px', borderRadius: '6px' }}>
-            Generate Grok Prompt
+          <button
+            onClick={() => setAiResponse(`Paste into Grok for live analysis:\n\n${prompt || 'Current military, political, and government situation in [region]?'}\n\nProvide TLDR: Military | Politics | Government | Key developments.`)}
+            style={{ background: '#238636', color: 'white', border: 'none', padding: '6px 12px', borderRadius: 4, marginBottom: 8 }}
+          >
+            Generate Prompt
           </button>
-          {aiResponse && <pre style={{ background: '#161b22', padding: '12px', borderRadius: '6px', marginTop: '12px', whiteSpace: 'pre-wrap' }}>{aiResponse}</pre>}
-          <p style={{ fontSize: '0.85rem', opacity: 0.7 }}>Copy the generated prompt into Grok for a full live TLDR.</p>
+          {aiResponse && <pre style={{ whiteSpace: 'pre-wrap', fontSize: 12, background: '#0d1117', padding: 8, borderRadius: 4 }}>{aiResponse}</pre>}
         </div>
-      )}
+      ),
+    },
+    map: {
+      title: 'World Overview Map',
+      content: (
+        <MapContainer center={[30, 20]} zoom={2} style={{ height: '100%', minHeight: 250, borderRadius: 4 }}>
+          <TileLayer url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png" />
+          <Marker position={[38.9, -77]}><Popup>Washington DC</Popup></Marker>
+          <Marker position={[51.5, -0.1]}><Popup>London</Popup></Marker>
+          <Marker position={[48.85, 2.35]}><Popup>Paris</Popup></Marker>
+          <Marker position={[50.45, 30.52]}><Popup>Kyiv</Popup></Marker>
+          <Marker position={[55.75, 37.62]}><Popup>Moscow</Popup></Marker>
+          <Marker position={[45.42, -75.7]}><Popup>Ottawa</Popup></Marker>
+          <Marker position={[23.1, -82.4]}><Popup>Havana</Popup></Marker>
+        </MapContainer>
+      ),
+    },
+  };
 
-      {activeTab === 'osint' && (
-        <div>
-          <h2>Top OSINT Accounts</h2>
-          <ul style={{ lineHeight: '1.8' }}>
-            {topOsint.map(a => <li key={a}><a href={`https://x.com/${a.replace('@','')}`} target="_blank" rel="noreferrer" style={{ color: '#58a6ff' }}>{a}</a></li>)}
-          </ul>
-          <p style={{ fontSize: '0.85rem', opacity: 0.7 }}>Top 10 OSINT accounts. Open their X profiles for live feeds. Reliability varies by post — cross-check.</p>
-        </div>
-      )}
+  return (
+    <div style={{ fontFamily: 'system-ui', background: '#0a0e17', color: '#e6edf3', minHeight: '100vh', padding: 12 }}>
+      <header style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+        <h1 style={{ margin: 0, fontSize: '1.6rem' }}>SITREP · War Room</h1>
+        <div style={{ fontSize: 13, opacity: 0.7 }}>Drag · Resize · Customize</div>
+      </header>
+
+      <div style={{ marginBottom: 12, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+        {Object.keys(tileContent).map(id => (
+          <button
+            key={id}
+            onClick={() => addTile(id)}
+            disabled={tiles.includes(id)}
+            style={{
+              background: tiles.includes(id) ? '#21262d' : '#1f6feb',
+              color: 'white',
+              border: 'none',
+              padding: '4px 10px',
+              borderRadius: 4,
+              fontSize: 12,
+              cursor: tiles.includes(id) ? 'default' : 'pointer',
+            }}
+          >
+            + {tileContent[id].title.split(' ')[0]}
+          </button>
+        ))}
+      </div>
+
+      <ResponsiveGridLayout
+        className="layout"
+        layouts={layouts}
+        breakpoints={{ lg: 1200, md: 996, sm: 768, xs: 480 }}
+        cols={{ lg: 12, md: 10, sm: 6, xs: 4 }}
+        rowHeight={40}
+        onLayoutChange={onLayoutChange}
+        isDraggable
+        isResizable
+        compactType="vertical"
+        margin={[8, 8]}
+      >
+        {tiles.map(id => (
+          <div key={id}>
+            <Tile id={id} title={tileContent[id]?.title || id} onRemove={removeTile}>
+              {tileContent[id]?.content}
+            </Tile>
+          </div>
+        ))}
+      </ResponsiveGridLayout>
     </div>
   );
 }
