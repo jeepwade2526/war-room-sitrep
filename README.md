@@ -1,20 +1,22 @@
 # War Room SITREP Dashboard
 
-Live geopolitical / military situation room rebuilt for the War Room project.
+Live geopolitical / military situation room.
 
 ## Features
-- Live cameras for major capitals (Havana, Kyiv, Moscow, Ottawa, DC, Paris, London)
-- GPS jamming map with known high/medium intensity zones
-- Military ADS-B view (scaffold for OpenSky / ADS-B Exchange)
-- AI regional prompt → TLDR (Military / Politics / Government)
-- OSINT section with pinned trusted accounts and reliability tags
+- Live YouTube / public stream cameras for capitals (DC, London, Paris, Kyiv, Moscow, etc.)
+- Ship tracking tile (AIS scaffold focused on Red Sea / Hormuz / Black Sea)
+- Taiwan / China theater with airspace & naval density scaffold
+- Live news ticker (placeholder for RSS / X trending)
+- Source reliability badges (high / medium / low / unverified) on OSINT posts
+- Multi-map split view (cameras + jamming + ADS-B)
+- Alert rules (e.g. GPS jamming intensity threshold by region)
+- Historical playback scaffold (6–24h)
+
+## Data notes
+- Cameras: public YouTube live embeds (EarthCam, LIVEPOINTS, etc.). Update video IDs as streams change.
+- Ships: scaffold — wire AISStream.io, AIS-catcher, or similar.
+- ADS-B: scaffold for OpenSky military filter.
+- Jamming / history / alerts: ready for live data sources.
 
 ## Deploy
-Push to GitHub then import to Vercel (or connect Vercel for auto-deploy).
-
-## Next improvements
-- Real OpenSky military filter
-- Live GPSJam data overlay
-- Embedded public webcams or YouTube live
-- Backend proxy for X API + Grok AI calls
-- Additional theaters (Red Sea, Taiwan, etc.)
+Import the GitHub repo into Vercel for a live URL.
